@@ -1,30 +1,5 @@
-import { kv } from "@vercel/kv";
 import { NextResponse } from "next/server";
-
-// Helper to auto-parse meshop_REDIS_URL (or REDIS_URL) into KV_REST_API_* format
-function ensureKVEnv() {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
-    const rawUrl =
-      process.env.meshop_REDIS_URL ||
-      process.env.REDIS_URL ||
-      process.env.UPSTASH_REDIS_REST_URL ||
-      process.env.KV_URL;
-
-    if (rawUrl && (rawUrl.startsWith("redis://") || rawUrl.startsWith("rediss://"))) {
-      try {
-        const parsed = new URL(rawUrl);
-        process.env.KV_REST_API_URL = `https://${parsed.hostname}`;
-        process.env.KV_REST_API_TOKEN = parsed.password;
-      } catch (e) {
-        console.error("Failed to parse Redis URL:", e);
-      }
-    } else if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-      process.env.KV_REST_API_URL = process.env.UPSTASH_REDIS_REST_URL;
-      process.env.KV_REST_API_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
-    }
-  }
-  return Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
-}
+import { getSubscribersStore } from "@/lib/subscribers-store";
 
 export async function POST(request: Request) {
   try {
@@ -39,17 +14,22 @@ export async function POST(request: Request) {
     // Normalize
     const normalized = email.toLowerCase().trim();
 
-    // Add to Redis SET (duplicates silently ignored)
-    const isConfigured = ensureKVEnv();
-    if (isConfigured) {
-      await kv.sadd("meshop:subscribers", normalized);
-    } else {
-      console.warn(
-        "KV environment variables missing (checked KV_REST_API_*, meshop_REDIS_URL, REDIS_URL), simulated subscription for local development:",
-        normalized
-      );
+    const store = getSubscribersStore();
+    if (!store) {
+      // Never pretend to save in production: a missing setting must show up as an error.
+      if (process.env.NODE_ENV === "production") {
+        console.error(
+          "POST /api/subscribe: no Redis configured (set meshop_REDIS_URL, REDIS_URL or KV_REST_API_URL + KV_REST_API_TOKEN). Signup dropped:",
+          normalized
+        );
+        return NextResponse.json({ error: "Signups are temporarily unavailable" }, { status: 503 });
+      }
+      console.warn("No Redis configured, simulated subscription for local development:", normalized);
+      return NextResponse.json({ success: true, simulated: true });
     }
 
+    // Add to Redis SET (duplicates silently ignored)
+    await store.add(normalized);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("POST /api/subscribe error:", error);
