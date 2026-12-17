@@ -20,6 +20,32 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Saving signups (Google Sheet)
+
+Signups from the newsletter form are saved as rows in a Google Sheet you own.
+It's free and needs no database. Vercel's servers can't keep files, so the
+emails can't be saved on the site itself.
+
+One-time setup:
+
+1. Create a new Google Sheet, then open **Extensions → Apps Script**.
+2. Replace the editor's contents with [`scripts/google-sheet-signups.gs`](scripts/google-sheet-signups.gs) and save.
+3. In **Project Settings → Script properties**, add `SIGNUP_SECRET` with a long random value.
+4. Click **Deploy → New deployment**, choose **Web app**, set *Execute as* to **Me** and
+   *Who has access* to **Anyone**, then deploy and allow the permissions Google asks for.
+   Copy the web app URL (it ends in `/exec`).
+5. In Vercel, under **Project → Settings → Environment Variables**, add:
+   - `SIGNUP_SHEET_URL`: the web app URL
+   - `SIGNUP_SHEET_SECRET`: the same value as `SIGNUP_SECRET`
+6. Redeploy the site. Each new signup appears as a row with the time it arrived;
+   repeat signups are ignored.
+
+If you change the script later, use **Deploy → Manage deployments → Edit → New version**
+so the URL stays the same.
+
+Locally, without these variables, signups are only logged to the console. In production,
+missing variables make the form show an error instead of a fake success.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

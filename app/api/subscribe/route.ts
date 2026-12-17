@@ -1,31 +1,10 @@
-import { kv } from "@vercel/kv";
 import { NextResponse } from "next/server";
 
-// Helper to auto-parse meshop_REDIS_URL (or REDIS_URL) into KV_REST_API_* format
-function ensureKVEnv() {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
-    const rawUrl =
-      process.env.meshop_REDIS_URL ||
-      process.env.REDIS_URL ||
-      process.env.UPSTASH_REDIS_REST_URL ||
-      process.env.KV_URL;
-
-    if (rawUrl && (rawUrl.startsWith("redis://") || rawUrl.startsWith("rediss://"))) {
-      try {
-        const parsed = new URL(rawUrl);
-        process.env.KV_REST_API_URL = `https://${parsed.hostname}`;
-        process.env.KV_REST_API_TOKEN = parsed.password;
-      } catch (e) {
-        console.error("Failed to parse Redis URL:", e);
-      }
-    } else if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-      process.env.KV_REST_API_URL = process.env.UPSTASH_REDIS_REST_URL;
-      process.env.KV_REST_API_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
-    }
-  }
-  return Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
-}
-
+/**
+ * Saves a signup by sending it to a Google Sheet through a small Apps Script
+ * web app (scripts/google-sheet-signups.gs). Vercel's servers can't keep files,
+ * so the sheet is where the emails live.
+ */
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -39,15 +18,32 @@ export async function POST(request: Request) {
     // Normalize
     const normalized = email.toLowerCase().trim();
 
-    // Add to Redis SET (duplicates silently ignored)
-    const isConfigured = ensureKVEnv();
-    if (isConfigured) {
-      await kv.sadd("meshop:subscribers", normalized);
-    } else {
-      console.warn(
-        "KV environment variables missing (checked KV_REST_API_*, meshop_REDIS_URL, REDIS_URL), simulated subscription for local development:",
-        normalized
-      );
+    const sheetUrl = process.env.SIGNUP_SHEET_URL;
+    const secret = process.env.SIGNUP_SHEET_SECRET;
+    if (!sheetUrl || !secret) {
+      // Never pretend to save in production: a missing setting must show up as an error.
+      if (process.env.NODE_ENV === "production") {
+        console.error(
+          "POST /api/subscribe: SIGNUP_SHEET_URL or SIGNUP_SHEET_SECRET is not set. Signup dropped:",
+          normalized
+        );
+        return NextResponse.json({ error: "Signups are temporarily unavailable" }, { status: 503 });
+      }
+      console.warn("Google Sheet not configured, simulated subscription for local development:", normalized);
+      return NextResponse.json({ success: true, simulated: true });
+    }
+
+    const res = await fetch(sheetUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: normalized, secret }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    // Apps Script answers 200 even when the script refuses, so check its own reply.
+    const result = await res.json().catch(() => null);
+    if (!res.ok || result?.ok !== true) {
+      console.error("POST /api/subscribe: Google Sheet refused the signup:", res.status, result);
+      return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
     }
 
     return NextResponse.json({ success: true });
