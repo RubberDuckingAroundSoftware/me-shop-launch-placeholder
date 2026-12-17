@@ -325,36 +325,35 @@ export function Hero() {
             </h1>
 
             <div className="border-l-2 border-[var(--color-accent)]/40 pl-6 py-1 mb-2 lg:mb-8">
-              <p className="text-lg sm:text-xl font-sans text-[var(--color-text-body)] leading-relaxed max-w-xl">
-                meShop is the space between wanting something and finding{" "}
-                <span className="inline-block min-h-[3.5rem] sm:min-h-[4rem] align-middle my-1">
-                  <span
-                    className={`italic font-serif text-[var(--color-text-primary)] text-xl sm:text-2xl transition-opacity duration-400 ease-in-out ${isTransitioning ? "opacity-0" : "opacity-100"
-                      }`}
-                  >
-                    {longStayActive ? (
-                      <LetterMorph
-                        fromText={longStayFromText}
-                        toText="...and finding you. You're the thing worth finding."
-                        onComplete={handleLongStayComplete}
-                      />
-                    ) : (
-                      <>
-                        <span id={CATCHPHRASE_ID} suppressHydrationWarning>
-                          {effectiveCatchphrase}
-                        </span>
-                        <span
-                          id={CATCHPHRASE_PERIOD_ID}
-                          suppressHydrationWarning
-                          className={`not-italic font-sans text-[var(--color-text-body)]${/[.!?]$/.test(effectiveCatchphrase) ? ` ${HIDDEN_CLASS}` : ""
-                            }`}
-                        >
-                          .
-                        </span>
-                      </>
-                    )}
-                  </span>
-                </span>{" "}
+              {/* Setup line: leads into the rotating catchphrase below. */}
+              <p className="text-lg sm:text-xl font-sans text-[var(--color-text-body)] leading-relaxed max-w-xl text-balance">
+                meShop is the space between wanting something and finding…
+              </p>
+              {/* Punchline: its own block, balanced lines, height reserved for two lines so rotation doesn't shift the layout. */}
+              <p
+                className={`mt-2 sm:mt-3 max-w-xl min-h-[2lh] font-serif italic text-xl sm:text-2xl lg:text-3xl leading-snug text-balance text-[var(--color-text-primary)] transition-opacity duration-400 ease-in-out ${isTransitioning ? "opacity-0" : "opacity-100"
+                  }`}
+              >
+                {longStayActive ? (
+                  <LetterMorph
+                    fromText={longStayFromText}
+                    toText="you. You're the thing worth finding."
+                    onComplete={handleLongStayComplete}
+                  />
+                ) : (
+                  <>
+                    <span id={CATCHPHRASE_ID} suppressHydrationWarning>
+                      {effectiveCatchphrase}
+                    </span>
+                    <span
+                      id={CATCHPHRASE_PERIOD_ID}
+                      suppressHydrationWarning
+                      className={/[.!?]$/.test(effectiveCatchphrase) ? HIDDEN_CLASS : undefined}
+                    >
+                      .
+                    </span>
+                  </>
+                )}
               </p>
             </div>
           </div>
